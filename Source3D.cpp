@@ -5,15 +5,9 @@
 #include <cstdint>
 #include <thread>
 #include <chrono>
-#include "beam2.h"
 
-#ifndef BEAM2_SUBMODULE
-//#include "../opengl3.h"
-#include "../heatmap.h"
-#else
-//#include "../opengl3.h"
-#include "../heatmap.h"
-#endif
+#include "beam2.h"
+#include "heatmap.h"
 
 #define M_PI 3.141592653589793238462643383
 
@@ -247,19 +241,19 @@ double calculateHollowTubeArea(double outerDiameter, double innerDiameter) {
             );
     }
 
-    //wait until at least 'dt' time since the last sync call.
-    //If time is later than last+dt, go ahead immediately.
-    void sync(double dt)
-    {
-        static uint64_t last_run = 0;
-        const uint64_t interval_ms = (uint64_t)(dt * 1000.0);
-        uint64_t now = now_millis_steady();
-        if (now - last_run < interval_ms) {
-            uint64_t naptime_ms = interval_ms - (now - last_run);
-            sleep_ms(naptime_ms);
-        }
-        last_run = now;
-    }
+    ////wait until at least 'dt' time since the last sync call.
+    ////If time is later than last+dt, go ahead immediately.
+    //void sync(double dt)
+    //{
+    //    static uint64_t last_run = 0;
+    //    const uint64_t interval_ms = (uint64_t)(dt * 1000.0);
+    //    uint64_t now = now_millis_steady();
+    //    if (now - last_run < interval_ms) {
+    //        uint64_t naptime_ms = interval_ms - (now - last_run);
+    //        sleep_ms(naptime_ms);
+    //    }
+    //    last_run = now;
+    //}
 
     // Relocate the position vector x to be at the new position.
     void CantileverBeam3D::jam_position(Eigen::Vector3d new_position)

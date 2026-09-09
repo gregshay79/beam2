@@ -5,9 +5,9 @@
 #include <cmath>
 
 #ifndef BEAM2_SUBMODULE
-#include "../opengl3.h"
+#include "../OpenGL/opengl3.h"
 #else
-#include "../opengl3.h"
+#include "../OpenGL/opengl3.h"
 int beam2_init(openGLframe &graphics);
 #endif
 
