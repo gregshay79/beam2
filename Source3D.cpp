@@ -561,8 +561,6 @@ Eigen::Vector3d eulerAnglesZYX(const Eigen::Matrix3d& R)
 
 Eigen::VectorXd CantileverBeam3D::getBaseTransform()
 {
-
-    
     Eigen::VectorXd result = Eigen::VectorXd::Zero(6);
     result.segment<3>(0) = base_displacement;
     result.segment<3>(3) = base_orientation;
@@ -609,7 +607,7 @@ Eigen::Matrix3d rotationMatrixFromAnglesXYZ(const Eigen::Vector3d& angles) {
 // The external forces coming in have to be translated to beam space.
 // As the beam is free floating, after each iteration there will be a certain amount of 
 // base movement and rotation.
-// Adjust the model by this delta translation to keep the model beam aligned,
+// Adjust the model by this delta translation to keep the model aligned along the X axis,
 // and update the base_displacement and beam_angles for translation to world coordinates.
 //Compute an exported world model of position of every node, and the base velocity.
 void CantileverBeam3D::stepForward(double timeStep, Eigen::VectorXd& forceVector)
@@ -745,7 +743,7 @@ void CantileverBeam3D::stepForward(double timeStep, Eigen::VectorXd& forceVector
     //Eigen::Vector3d delta_angles = R_beam_updated * u_rot.segment<3>(3);
 
     //Compute the updated x_world model and base_velocity_world.
-    //World coordinate transform includes the z rotation by 90
+    //World coordinate transform includes the z rotation by -90
     // First rotate by -90 degrees about Z-axis, then rotate by the updated base angles.
     R_beam_to_world = rotationMatrixFromAnglesXYZ(base_orientation);
     R_beam_to_world =  R_beam_to_world * R_z_90;
