@@ -9,8 +9,9 @@
 #include "beam2.h"
 #include "heatmap.h"
 
+#ifndef M_PI
 #define M_PI 3.141592653589793238462643383
-
+#endif
 
 double thickness = 0.525 / 39.37;              // 1/4" -> m
 //extern double mast_height;
@@ -113,10 +114,16 @@ double calculateHollowTubeArea(double outerDiameter, double innerDiameter) {
         // Approximate rotational inertia (very approximate, for dynamics only)
         // Use a heuristic Irot = m * L^2 / 12 (like rod's inertia) split half to each node
         double Irot = m * L * L / 12.0;
-        for (int d = 3; d < 6; ++d) {
+        for (int d = 4; d < 6; ++d) {
             M(d, d) = Irot * 0.5;
             M(d + 6, d + 6) = Irot * 0.5;
         }
+
+        // Torsional (twist about x, DOFs 3 and 9): polar inertia per unit length is rho*J,
+        // so the lumped value is rho*J*L/2 per node
+        double Itwist = rho * J * L;
+        M(3, 3) = Itwist * 0.5;
+        M(9, 9) = Itwist * 0.5;
 
         return M;
     }
@@ -265,6 +272,12 @@ double calculateHollowTubeArea(double outerDiameter, double innerDiameter) {
         //    x.segment<3>(6*n) += new_position;
         //    //x(6 * n + 4) = M_PI / 32;
         //}
+    }
+
+    // Relocate the position vector x to be at the new position.
+    void CantileverBeam3D::jam_orientation(Eigen::Vector3d new_orientation)
+    {
+        base_orientation = new_orientation;
     }
 
     //Just draw the beam
@@ -709,15 +722,12 @@ void CantileverBeam3D::stepForward(double timeStep, Eigen::VectorXd& forceVector
 
  
 
-    //Translate beam model back to nominal beam orientation
+    //Translate incrementally evolved beam model back to nominal beam orientation.
     Eigen::Vector3d base_pos = u.segment<3>(0);
     Eigen::Vector3d base_delta_angles = u.segment<3>(3);
 
-
     Eigen::Matrix3d R_beam_updated = rotationMatrixFromAnglesXYZ(base_delta_angles);
-    
-
-            
+                
     //Rotate the beam model the opposite amount to keep the beam normally aligned
     Eigen::Matrix3d R_beam_update_t = R_beam_updated.transpose();
 
@@ -769,6 +779,7 @@ void CantileverBeam3D::stepForward(double timeStep, Eigen::VectorXd& forceVector
         //x_world.segment<3>(idx + 3) = R_beam_to_world * u.segment<3>(idx + 3);//Note ref_pos angles are always all 0
         // Compute alignment vector
     }
+    // recalculate the unit vectors in world space
     for (int i = 0; i < numElements; ++i) {
         int idx = 6 * i;
         u_world[i] = x_world.segment<3>(idx + 6) - x_world.segment<3>(idx);

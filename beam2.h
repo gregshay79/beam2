@@ -119,7 +119,7 @@ private:
     Eigen::LLT<Eigen::MatrixXd> lltOfLHS;
     double timeStep;
     Eigen::Vector3d base_displacement;
-    Eigen::Vector3d base_orientation;
+    Eigen::Vector3d base_orientation; //XYZ Euler angles
     Eigen::VectorXd base_velocity_world;
 
     // Coupling matrices: forces on active DOFs due to base motion
@@ -159,7 +159,8 @@ public:
     // Get reaction forces at base (6 DOFs: Fx, Fy, Fz, Mx, My, Mz)
     //Eigen::VectorXd getBaseReactionForces() const;
     void jam_position(Eigen::Vector3d _new_position);
-    
+    void jam_orientation(Eigen::Vector3d _new_orientation);
+
     void showOnScreen(openGLframe& graphics, double dt = -1);
     // Eigen::Vector3d base0_global_equilibrium;
     // Eigen::Vector3d base1_global_equilibrium;
