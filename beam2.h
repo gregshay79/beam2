@@ -142,8 +142,8 @@ public:
     double ElementLength() { return elementLength; }
     Eigen::VectorXd getBaseTransform(); // return both base displacement and orientation
     Eigen::VectorXd getBaseVelocity(); // return 
-    Eigen::VectorXd x_world; // position
-    Eigen::Vector3d u_world[MASTSEG]; // alignment vectors (not normalized)
+    Eigen::VectorXd x_world; // segment position in world coordinates
+    Eigen::Vector3d u_world[MASTSEG]; // segment alignment vectors in world coordinates (not normalized)
     int masttieix[MASTSEG];
     Eigen::Vector3d masttiepoint[34];
     double mass_function(int ix) { return elements[ix].mass; }
