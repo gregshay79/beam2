@@ -144,8 +144,8 @@ public:
     Eigen::VectorXd getBaseVelocity(); // return 
     Eigen::VectorXd x_world; // segment position in world coordinates
     Eigen::Vector3d u_world[MASTSEG]; // segment alignment vectors in world coordinates (not normalized)
-    int masttieix[MASTSEG];
-    Eigen::Vector3d masttiepoint[34];
+    //int masttieix[MASTSEG];
+    //Eigen::Vector3d masttiepoint[34];
     double mass_function(int ix) { return elements[ix].mass; }
     double outer_diameter(int ix) { return elements[ix].outD; }
     Eigen::Vector3d alignment(int ix) { return u_world[ix]; }

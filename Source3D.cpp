@@ -168,7 +168,7 @@ double calculateHollowTubeArea(double outerDiameter, double innerDiameter) {
         // Build elements with tapered properties along the span
         int i;
         for (i = 0; i < numElements; ++i) {
-            masttieix[i] = -1;
+            //masttieix[i] = -1;
             double taper_factor = 1.0 - _taper * double(i) / double(numElements);
             double outD = _outDia * taper_factor;
             double inD = _inDia * taper_factor;
