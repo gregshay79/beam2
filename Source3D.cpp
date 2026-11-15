@@ -280,6 +280,8 @@ double calculateHollowTubeArea(double outerDiameter, double innerDiameter) {
         base_orientation = new_orientation;
     }
 
+    extern bool viewZ;
+
     //Just draw the beam
     void CantileverBeam3D::draw(openGLframe& graphics)
     {
@@ -293,9 +295,16 @@ double calculateHollowTubeArea(double outerDiameter, double innerDiameter) {
         for (int n = 0; n < numElements; ++n) {
             float x1 = (static_cast<float>(fullDisp(6 * n)));
             float x2 = (static_cast<float>(fullDisp(6 * (n + 1))));
+            float y1, y2;
 
-            float y1 = (static_cast<float>(fullDisp(6 * n + 1))) ;
-            float y2 = (static_cast<float>(fullDisp(6 * (n + 1) + 1)));
+            if (!viewZ) {
+                y1 = (static_cast<float>(fullDisp((6 * n) + 1)));
+                y2 = (static_cast<float>(fullDisp((6 * (n + 1)) + 1)));
+            }
+            else {
+                y1 = (static_cast<float>(fullDisp((6 * n) + 2)));
+                y2 = (static_cast<float>(fullDisp((6 * (n + 1)) + 2)));
+            }
 
             x1 = (float)(x1 * gxscale + goffset);
             x2 = (float)(x2 * gxscale + goffset);
