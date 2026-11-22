@@ -159,7 +159,12 @@ double calculateHollowTubeArea(double outerDiameter, double innerDiameter) {
         u = Eigen::VectorXd::Zero(totalDOFs); // position
         ref_pos = Eigen::VectorXd::Zero(totalDOFs); // reference position
         v = Eigen::VectorXd::Zero(totalDOFs); // velocity
-        acc = Eigen::VectorXd::Zero(totalDOFs); // velocity
+        for(int i =0;i< numElements;i++)
+            {
+            v.segment<3>(6*i) = Eigen::Vector3d(-10,0,0);
+            //v.segment<3>(6*i+3) = Eigen::Vector3d(0,0,0);
+		}
+        acc = Eigen::VectorXd::Zero(totalDOFs); // acceleration
         base_displacement = Eigen::Vector3d::Zero();
         base_orientation = Eigen::Vector3d::Zero();
         base_velocity_world = Eigen::VectorXd::Zero(6);
@@ -427,8 +432,9 @@ double calculateHollowTubeArea(double outerDiameter, double innerDiameter) {
 
     void CantileverBeam3D::setupTimeDomainSimulation(double _timeStep, double dampingRatio)
     {
-        Eigen::Vector3d rot_inertia = { 8000,18000,18000 };//in beam relative space
-        AttachBase(7500, rot_inertia);
+        // Base (hull) mass and interia added later from hull model.
+        Eigen::Vector3d rot_inertia = { 15700,14700,4700 };//in beam relative space
+        AttachBase(3336, rot_inertia);
 
         // Extract active submatrices AFTER adding springs
         Kactive = globalStiffnessMatrix.bottomRightCorner(totalDOFs, totalDOFs);
@@ -467,6 +473,8 @@ double calculateHollowTubeArea(double outerDiameter, double innerDiameter) {
         beta_nb = 0.25;
         //Note: positions x already computed in constructor
         v = Eigen::VectorXd::Zero(totalDOFs); // velocity
+        for (int i = 0; i < numElements; i++)
+            v(i * 6+2) = -2;
         //acc = Mactive.colPivHouseholderQr().solve(Factive - Kactive * u - Cactive * v);
         acc = Eigen::VectorXd::Zero(totalDOFs);
         
@@ -778,12 +786,36 @@ void CantileverBeam3D::stepForward(double timeStep, Eigen::VectorXd& forceVector
     // Find the beam origin displacement in global space
     //base_displacement = R_beam_updated * u_rot.segment<3>(0);
 
+	updateWorldModel();
+    //// Transform beam to world coordinates
+    //for (int i = 0; i < numElements + 1; ++i) {
+    //    int idx = 6 * i;
+    //    // Rotate and translate positions
+    //    x_world.segment<3>(idx) = (R_beam_to_world * (u.segment<3>(idx)+ref_pos.segment<3>(idx))) + base_displacement;
+    //    // Rotate angles to global frame
+    //    //x_world.segment<3>(idx + 3) = R_beam_to_world * u.segment<3>(idx + 3);//Note ref_pos angles are always all 0
+    //    // Compute alignment vector
+    //}
+    //// recalculate the unit vectors in world space
+    //for (int i = 0; i < numElements; ++i) {
+    //    int idx = 6 * i;
+    //    u_world[i] = x_world.segment<3>(idx + 6) - x_world.segment<3>(idx);
+    //}
+}
 
+void CantileverBeam3D::updateWorldModel()
+{
+    Eigen::Matrix3d R_z_90;
+    R_z_90 << 0, -1, 0,
+        1, 0, 0,
+        0, 0, 1;
+    Eigen::Matrix3d R_beam_to_world = rotationMatrixFromAnglesXYZ(base_orientation);
+    R_beam_to_world = R_beam_to_world * R_z_90;
     // Transform beam to world coordinates
     for (int i = 0; i < numElements + 1; ++i) {
         int idx = 6 * i;
         // Rotate and translate positions
-        x_world.segment<3>(idx) = (R_beam_to_world * (u.segment<3>(idx)+ref_pos.segment<3>(idx))) + base_displacement;
+        x_world.segment<3>(idx) = (R_beam_to_world * (u.segment<3>(idx) + ref_pos.segment<3>(idx))) + base_displacement;
         // Rotate angles to global frame
         //x_world.segment<3>(idx + 3) = R_beam_to_world * u.segment<3>(idx + 3);//Note ref_pos angles are always all 0
         // Compute alignment vector
@@ -794,8 +826,6 @@ void CantileverBeam3D::stepForward(double timeStep, Eigen::VectorXd& forceVector
         u_world[i] = x_world.segment<3>(idx + 6) - x_world.segment<3>(idx);
     }
 }
-
-
 
 
 #if 0

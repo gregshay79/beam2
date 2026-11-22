@@ -164,6 +164,7 @@ public:
     void showOnScreen(openGLframe& graphics, double dt = -1);
     // Eigen::Vector3d base0_global_equilibrium;
     // Eigen::Vector3d base1_global_equilibrium;
+    void updateWorldModel();
 
 
 private:
