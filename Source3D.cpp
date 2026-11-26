@@ -443,8 +443,8 @@ double calculateHollowTubeArea(double outerDiameter, double innerDiameter) {
         Eigen::VectorXd forceVector = Eigen::VectorXd::Zero(totalDOFs);
         Factive = forceVector;
         timeStep = _timeStep;
-        base_displacement = { 0,0,0 };
-        base_orientation = { 0,0,0 };
+        //base_displacement = { 0,0,0 }; //already done in constructor
+        //base_orientation = { 0,0,0 }; // already in constructor
 
         // Rayleigh damping using two lowest modes (if available)
         //Eigen::GeneralizedSelfAdjointEigenSolver<Eigen::MatrixXd> solver;
