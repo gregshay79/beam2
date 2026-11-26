@@ -161,8 +161,8 @@ double calculateHollowTubeArea(double outerDiameter, double innerDiameter) {
         v = Eigen::VectorXd::Zero(totalDOFs); // velocity
         for(int i =0;i< numElements;i++)
             {
-            v.segment<3>(6*i) = Eigen::Vector3d(-10,0,0);
-            //v.segment<3>(6*i+3) = Eigen::Vector3d(0,0,0);
+            v.segment<3>(6*i) = Eigen::Vector3d(0,0,0);
+            v.segment<3>(6*i+3) = Eigen::Vector3d(0,0,0);
 		}
         acc = Eigen::VectorXd::Zero(totalDOFs); // acceleration
         base_displacement = Eigen::Vector3d::Zero();
@@ -824,6 +824,7 @@ void CantileverBeam3D::updateWorldModel()
     for (int i = 0; i < numElements; ++i) {
         int idx = 6 * i;
         u_world[i] = x_world.segment<3>(idx + 6) - x_world.segment<3>(idx);
+        u_world[i].normalize();
     }
 }
 
