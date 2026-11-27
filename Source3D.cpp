@@ -313,8 +313,15 @@ double calculateHollowTubeArea(double outerDiameter, double innerDiameter) {
 
             x1 = (float)(x1 * gxscale + goffset);
             x2 = (float)(x2 * gxscale + goffset);
-            y1 = (float)(y1 * gyscale + goffset);
-            y2 = (float)(y2 * gyscale + goffset);
+            if (!viewZ) {
+                y1 = (float)(y1 * gyscale + goffset);
+                y2 = (float)(y2 * gyscale + goffset);
+            }
+            else {
+                // top view: same mapping as the other objects (world +Z down the screen)
+                y1 = (float)zscreen(y1 * gyscale + goffset);
+                y2 = (float)zscreen(y2 * gyscale + goffset);
+            }
 
             double drot_y = fullDisp(6 * (n + 1) + 4) - fullDisp(6 * n + 4);
             double drot_z = fullDisp(6 * (n + 1) + 5) - fullDisp(6 * n + 5);
