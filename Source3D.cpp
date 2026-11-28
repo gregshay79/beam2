@@ -55,24 +55,41 @@ double calculateHollowTubeArea(double outerDiameter, double innerDiameter) {
         double L2 = L * L;
         double L3 = L2 * L;
 
-        // Axial
+        // Beam axis is local Y. DOFs per node: [ux, uy, uz, thx, thy, thz]
+        // Axial: uy (DOFs 1,7)
         double EA_L = E * area / L;
-        K(0, 0) = EA_L; 
-        K(0, 6) = -EA_L;
-        K(6, 0) = -EA_L; 
-        K(6, 6) = EA_L;
+        K(1, 1) = EA_L; 
+        K(1, 7) = -EA_L;
+        K(7, 1) = -EA_L; 
+        K(7, 7) = EA_L;
 
-        // Torsion
+        // Torsion: twist about the beam axis, thy (DOFs 4,10)
         double GJ_L = G * J / L;
-        K(3, 3) = GJ_L; 
-        K(3, 9) = -GJ_L;
-        K(9, 3) = -GJ_L; 
-        K(9, 9) = GJ_L;
+        K(4, 4) = GJ_L; 
+        K(4, 10) = -GJ_L;
+        K(10, 4) = -GJ_L; 
+        K(10, 10) = GJ_L;
 
-        // Bending about z  -> transverse displacement in y (DOFs 1,5,7,11)
-        double kyz = E * Izz / L3;
-        int idx_y[4] = { 1, 5, 7, 11 };
-        double Kyz_local[4][4] = {
+        // Bending in the XY plane: transverse ux with rotation thz (DOFs 0,5,6,11).
+        // A rotation about z moves a point at height y by dx = -thz*y, so thz = -dux/dy,
+        // which flips the sign of the displacement-rotation coupling terms.
+        double kxz = E * Izz / L3;
+        int idx_x[4] = { 0, 5, 6, 11 };
+        double Kxz_local[4][4] = {
+            {12.0, -6.0 * L, -12.0, -6.0 * L},
+            {-6.0 * L, 4.0 * L2, 6.0 * L, 2.0 * L2},
+            {-12.0, 6.0 * L, 12.0, 6.0 * L},
+            {-6.0 * L, 2.0 * L2, 6.0 * L, 4.0 * L2}
+        };
+        for (int r = 0; r < 4; ++r)
+            for (int c = 0; c < 4; ++c)
+                K(idx_x[r], idx_x[c]) += kxz * Kxz_local[r][c];
+
+        // Bending in the ZY plane: transverse uz with rotation thx (DOFs 2,3,8,9).
+        // A rotation about x moves a point at height y by dz = +thx*y, so thx = +duz/dy (standard signs).
+        double kzx = E * Iyy / L3;
+        int idx_z[4] = { 2, 3, 8, 9 };
+        double Kzx_local[4][4] = {
             {12.0, 6.0 * L, -12.0, 6.0 * L},
             {6.0 * L, 4.0 * L2, -6.0 * L, 2.0 * L2},
             {-12.0, -6.0 * L, 12.0, -6.0 * L},
@@ -80,21 +97,7 @@ double calculateHollowTubeArea(double outerDiameter, double innerDiameter) {
         };
         for (int r = 0; r < 4; ++r)
             for (int c = 0; c < 4; ++c)
-                K(idx_y[r], idx_y[c]) += kyz * Kyz_local[r][c];
-
-        // Bending about y  -> transverse displacement in z (DOFs 2,4,8,10)
-        double kzy = E * Iyy / L3;
-        int idx_z[4] = { 2, 4, 8, 10 };
-        double Kzy_local[4][4] = {
-            {12.0, -6.0 * L, -12.0, -6.0 * L},
-            {-6.0 * L, 4.0 * L2, 6.0 * L, 2.0 * L2},
-            {-12.0, 6.0 * L, 12.0, 6.0 * L},
-            {-6.0 * L, 2.0 * L2, 6.0 * L, 4.0 * L2}
-        };
-        // Note: signs arranged to match standard element stiffness orientation
-        for (int r = 0; r < 4; ++r)
-            for (int c = 0; c < 4; ++c)
-                K(idx_z[r], idx_z[c]) += kzy * Kzy_local[r][c];
+                K(idx_z[r], idx_z[c]) += kzx * Kzx_local[r][c];
 
         return K;
     }
@@ -112,19 +115,19 @@ double calculateHollowTubeArea(double outerDiameter, double innerDiameter) {
             M(d + 6, d + 6) = m * 0.5;
         }
 
-        // Approximate rotational inertia (very approximate, for dynamics only)
+        // Approximate bending rotational inertia (thx, thz; very approximate, for dynamics only)
         // Use a heuristic Irot = m * L^2 / 12 (like rod's inertia) split half to each node
         double Irot = m * L * L / 12.0;
-        for (int d = 4; d < 6; ++d) {
+        for (int d = 3; d < 6; d += 2) {
             M(d, d) = Irot * 0.5;
             M(d + 6, d + 6) = Irot * 0.5;
         }
 
-        // Torsional (twist about x, DOFs 3 and 9): polar inertia per unit length is rho*J,
+        // Torsional (twist about the beam axis y, DOFs 4 and 10): polar inertia per unit length is rho*J,
         // so the lumped value is rho*J*L/2 per node
         double Itwist = rho * J * L;
-        M(3, 3) = Itwist * 0.5;
-        M(9, 9) = Itwist * 0.5;
+        M(4, 4) = Itwist * 0.5;
+        M(10, 10) = Itwist * 0.5;
 
         return M;
     }
@@ -187,10 +190,10 @@ double calculateHollowTubeArea(double outerDiameter, double innerDiameter) {
             double G = E / (2.0 * (1.0 + nu));
             elements.emplace_back(elementLength, E, G, I, I, Jp, rho, A, outD);
 
-            Eigen::Vector3d undeformed_pos(i * elementLength, 0.0, 0.0);
+            Eigen::Vector3d undeformed_pos(0.0, i * elementLength, 0.0);
             ref_pos.segment<3>(i * 6) = undeformed_pos;
         }
-        Eigen::Vector3d undeformed_pos(i * elementLength, 0.0, 0.0); //compute last node
+        Eigen::Vector3d undeformed_pos(0.0, i * elementLength, 0.0); //compute last node
         ref_pos.segment<3>(i * 6) = undeformed_pos;
 
         globalStiffnessMatrix = Eigen::MatrixXd::Zero(totalDOFs, totalDOFs);
@@ -659,19 +662,9 @@ void CantileverBeam3D::stepForward(double timeStep, Eigen::VectorXd& forceVector
 
     //update the beam model given exteral forces in world coordinates.
     //Translate the external forces coordinate system before apply them to the model.
-    // Create π/2 rotation about Z-axis
-    Eigen::Matrix3d R_z_90;
-    R_z_90 << 0, -1, 0,
-        1, 0, 0,
-        0, 0, 1;
-
-    Eigen::Matrix3d R_z_minus90;
-    R_z_minus90 << 0, 1, 0,
-        -1, 0, 0,
-        0, 0, 1;
+    // The beam axis is along local Y, the same as the hull frame, so beam-to-world is just base_R.
     Eigen::Matrix3d R_beam_to_world = base_R;
-    // Apply transpose of beam rotation first
-     Eigen::Matrix3d R_inv = R_z_minus90 * R_beam_to_world.transpose();
+    Eigen::Matrix3d R_inv = R_beam_to_world.transpose();
     //Transform the forces and moments
     Eigen::VectorXd f_rot = Eigen::VectorXd::Zero(totalDOFs);  
     for (int i = 0; i < numElements + 1; ++i) {
@@ -791,9 +784,8 @@ void CantileverBeam3D::stepForward(double timeStep, Eigen::VectorXd& forceVector
     //World coordinate transform includes the z rotation by -90
     // First rotate by -90 degrees about Z-axis, then rotate by the updated base angles.
     R_beam_to_world = base_R;
-    R_beam_to_world =  R_beam_to_world * R_z_90;
 
-    // update the world transform after the new force deformation.
+    // update the world transform
     base_displacement += R_beam_to_world * base_pos;
     //Accumulate the base rotations into the world coordinate transform
     {
@@ -813,8 +805,7 @@ void CantileverBeam3D::stepForward(double timeStep, Eigen::VectorXd& forceVector
 
     base_velocity_world.segment<3>(0) = R_beam_to_world * v.segment<3>(0);
     {
-        Eigen::Matrix3d R_new_world = base_R * R_z_90;
-        base_velocity_world.segment<3>(3) = R_new_world * v.segment<3>(3);
+        base_velocity_world.segment<3>(3) = base_R * v.segment<3>(3);
     }
 
     // Find the beam origin displacement in global space
@@ -839,12 +830,7 @@ void CantileverBeam3D::stepForward(double timeStep, Eigen::VectorXd& forceVector
 
 void CantileverBeam3D::updateWorldModel()
 {
-    Eigen::Matrix3d R_z_90;
-    R_z_90 << 0, -1, 0,
-        1, 0, 0,
-        0, 0, 1;
     Eigen::Matrix3d R_beam_to_world = base_R;
-    R_beam_to_world = R_beam_to_world * R_z_90;
     // Transform beam to world coordinates
     for (int i = 0; i < numElements + 1; ++i) {
         int idx = 6 * i;
