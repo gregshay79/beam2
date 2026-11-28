@@ -1,6 +1,7 @@
 ﻿#include <iostream>
 #include <vector>
 #include <cmath>
+#include <algorithm>
 #include <Eigen/Dense>
 #include <cstdint>
 #include <thread>
@@ -280,9 +281,11 @@ double calculateHollowTubeArea(double outerDiameter, double innerDiameter) {
     }
 
     // Relocate the position vector x to be at the new position.
+    Eigen::Matrix3d rotationMatrixFromAnglesXYZ(const Eigen::Vector3d& angles);
     void CantileverBeam3D::jam_orientation(Eigen::Vector3d new_orientation)
     {
         base_orientation = new_orientation;
+        base_R = rotationMatrixFromAnglesXYZ(new_orientation);
     }
 
     extern bool viewZ;
@@ -666,9 +669,9 @@ void CantileverBeam3D::stepForward(double timeStep, Eigen::VectorXd& forceVector
     R_z_minus90 << 0, 1, 0,
         -1, 0, 0,
         0, 0, 1;
-    Eigen::Matrix3d R_beam_to_world = rotationMatrixFromAnglesXYZ(base_orientation);
-    // Apply transpose of beam rotation first, then Z rotation in beam's local frame
-    Eigen::Matrix3d R_inv = R_z_minus90 * R_beam_to_world.transpose();
+    Eigen::Matrix3d R_beam_to_world = base_R;
+    // Apply transpose of beam rotation first
+     Eigen::Matrix3d R_inv = R_z_minus90 * R_beam_to_world.transpose();
     //Transform the forces and moments
     Eigen::VectorXd f_rot = Eigen::VectorXd::Zero(totalDOFs);  
     for (int i = 0; i < numElements + 1; ++i) {
@@ -758,19 +761,27 @@ void CantileverBeam3D::stepForward(double timeStep, Eigen::VectorXd& forceVector
     for (int i = 0; i < numElements + 1; ++i) {
         int idx = 6 * i;
         // move positions back
-        u.segment<3>(idx) = R_beam_update_t * (u.segment<3>(idx) - base_pos);
+        //u.segment<3>(idx) = R_beam_update_t * (u.segment<3>(idx) - base_pos);
+        u.segment<3>(idx) = R_beam_update_t * (ref_pos.segment<3>(idx) + u.segment<3>(idx) - base_pos) - ref_pos.segment<3>(idx);
 
         // Transform rotations back to normal beam frame (base along x axis)
-        u.segment<3>(idx + 3) -= base_delta_angles;
+        {
+            // Exact removal of the base rotation: R_rel = R_base^T * R_node, then back to XYZ Euler angles
+            Eigen::Matrix3d R_rel = R_beam_update_t * rotationMatrixFromAnglesXYZ(u.segment<3>(idx + 3));
+            double sy = std::max(-1.0, std::min(1.0, -R_rel(2, 0)));
+            u(idx + 3) = atan2(R_rel(2, 1), R_rel(2, 2));
+            u(idx + 4) = asin(sy);
+            u(idx + 5) = atan2(R_rel(1, 0), R_rel(0, 0));
+        }
 
-        // Rotate velocities and accelerations back
+        // Rotate velocities
         v.segment<3>(idx) = R_beam_update_t * v.segment<3>(idx);
         //v.segment<3>(idx + 3) = R_beam_update_t * v.segment<3>(idx + 3);
-        v.segment<3>(idx + 3) -= base_delta_angles;
+        //v.segment<3>(idx + 3) -= base_delta_angles;
 
         acc.segment<3>(idx) = R_beam_update_t * acc.segment<3>(idx);
         //acc.segment<3>(idx + 3) = R_beam_update_t * acc.segment<3>(idx + 3);
-        acc.segment<3>(idx + 3) -= base_delta_angles;
+        //acc.segment<3>(idx + 3) -= base_delta_angles;
     }
 
 
@@ -779,16 +790,32 @@ void CantileverBeam3D::stepForward(double timeStep, Eigen::VectorXd& forceVector
     //Compute the updated x_world model and base_velocity_world.
     //World coordinate transform includes the z rotation by -90
     // First rotate by -90 degrees about Z-axis, then rotate by the updated base angles.
-    R_beam_to_world = rotationMatrixFromAnglesXYZ(base_orientation);
+    R_beam_to_world = base_R;
     R_beam_to_world =  R_beam_to_world * R_z_90;
 
     // update the world transform after the new force deformation.
     base_displacement += R_beam_to_world * base_pos;
     //Accumulate the base rotations into the world coordinate transform
-    base_orientation += R_beam_to_world * base_delta_angles;
+    {
+        // World-frame rotation increment composed on the left of the existing hull rotation,
+        // then converted back to XYZ Euler angles (R = Rz*Ry*Rx).
+        Eigen::Vector3d dw = R_beam_to_world * base_delta_angles;
+        Eigen::Matrix3d R_hull_new = rotationMatrixFromAnglesXYZ(dw) * base_R;
+        base_R = Eigen::Quaterniond(R_hull_new).normalized().toRotationMatrix();
+        R_hull_new = base_R;
+        double sy = std::max(-1.0, std::min(1.0, -R_hull_new(2, 0)));
+        Eigen::Vector3d newAngles;
+        newAngles(1) = asin(sy);
+        newAngles(0) = atan2(R_hull_new(2, 1), R_hull_new(2, 2));
+        newAngles(2) = atan2(R_hull_new(1, 0), R_hull_new(0, 0));
+        base_orientation = newAngles;
+    }
 
     base_velocity_world.segment<3>(0) = R_beam_to_world * v.segment<3>(0);
-    //base_velocity_world.segment<3>(3) = R_beam_to_world * v.segment<3>(3);
+    {
+        Eigen::Matrix3d R_new_world = base_R * R_z_90;
+        base_velocity_world.segment<3>(3) = R_new_world * v.segment<3>(3);
+    }
 
     // Find the beam origin displacement in global space
     //base_displacement = R_beam_updated * u_rot.segment<3>(0);
@@ -816,7 +843,7 @@ void CantileverBeam3D::updateWorldModel()
     R_z_90 << 0, -1, 0,
         1, 0, 0,
         0, 0, 1;
-    Eigen::Matrix3d R_beam_to_world = rotationMatrixFromAnglesXYZ(base_orientation);
+    Eigen::Matrix3d R_beam_to_world = base_R;
     R_beam_to_world = R_beam_to_world * R_z_90;
     // Transform beam to world coordinates
     for (int i = 0; i < numElements + 1; ++i) {

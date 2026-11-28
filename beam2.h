@@ -119,7 +119,8 @@ private:
     Eigen::LLT<Eigen::MatrixXd> lltOfLHS;
     double timeStep;
     Eigen::Vector3d base_displacement;
-    Eigen::Vector3d base_orientation; //XYZ Euler angles
+    Eigen::Vector3d base_orientation; //XYZ Euler angles (derived, for display)
+    Eigen::Matrix3d base_R = Eigen::Matrix3d::Identity(); //authoritative base rotation (no gimbal lock)
     Eigen::VectorXd base_velocity_world;
 
     // Coupling matrices: forces on active DOFs due to base motion
@@ -142,6 +143,7 @@ public:
     double ElementLength() { return elementLength; }
     Eigen::VectorXd getBaseTransform(); // return both base displacement and orientation
     Eigen::VectorXd getBaseVelocity(); // return 
+    Eigen::Matrix3d getBaseRotation() const { return base_R; } // hull-to-world rotation (without the beam frame offset)
     Eigen::VectorXd x_world; // segment position in world coordinates
     Eigen::Vector3d u_world[MASTSEG]; // segment alignment vectors in world coordinates (not normalized)
     //int masttieix[MASTSEG];
