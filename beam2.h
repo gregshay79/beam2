@@ -56,11 +56,11 @@ public:
 
 
 public:
-    void assembleGlobalMatrices();
-    void applyBoundaryConditions();
-    void applyLoads();
-    void solveStaticDisplacement();
-    void solveFrequencyAnalysis(int numModes);
+    //void assembleGlobalMatrices();
+    //void applyBoundaryConditions();
+    //void applyLoads();
+    //void solveStaticDisplacement();
+    //void solveFrequencyAnalysis(int numModes);
 
 };
 
@@ -132,7 +132,7 @@ public:
     CantileverBeam3D(double _length, double _E, double _nu, double _rho, double _area,
         int _numElements, double _outDia, double _inDia, double _taper);
 
-    void solveStaticDisplacement(Eigen::VectorXd& forceVector);
+    //void solveStaticDisplacement(Eigen::VectorXd& forceVector);
     void setupTimeDomainSimulation(double _timeStep, double dampingRatio = 0.05);
     void stepForward(double timeStep, Eigen::VectorXd& forceVector);
     void visualize(openGLframe& graphics);
@@ -170,7 +170,7 @@ public:
 
 
 private:
-    void applyBoundaryConditions();
+    //void applyBoundaryConditions();
     void assembleGlobalMatrices();
 };
 

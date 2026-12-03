@@ -229,6 +229,7 @@ double calculateHollowTubeArea(double outerDiameter, double innerDiameter) {
         }
     }
 
+#if 0
     void CantileverBeam3D::applyBoundaryConditions() {
         // Fix all 6 DOFs at the first node (cantilever root) using heavy penalty
         double penalty = 1e15;
@@ -243,6 +244,7 @@ double calculateHollowTubeArea(double outerDiameter, double innerDiameter) {
             }
         }
     }
+#endif
 
     // Sleep for a given number of milliseconds (calls std::this_thread::sleep_for)
     static inline void sleep_ms(std::uint64_t ms) {
@@ -356,7 +358,7 @@ double calculateHollowTubeArea(double outerDiameter, double innerDiameter) {
 
     // Fy = dMdx
     // F_y = \frac{ dM }{dx}
-
+#if 0
     void CantileverBeam3D::solveStaticDisplacement(Eigen::VectorXd& forceVector) {
         Eigen::MatrixXd Kactive = globalStiffnessMatrix.bottomRightCorner(totalDOFs, totalDOFs);
         Eigen::VectorXd Factive = forceVector;
@@ -421,7 +423,7 @@ double calculateHollowTubeArea(double outerDiameter, double innerDiameter) {
 
 
     }
-
+#endif
     void CantileverBeam3D::visualize(openGLframe& graphics)
     {
         // Simple visualization: plot uy vs x
@@ -433,6 +435,14 @@ double calculateHollowTubeArea(double outerDiameter, double innerDiameter) {
         Eigen::MatrixXd Mactive = globalMassMatrix.bottomRightCorner(totalDOFs, totalDOFs);
 
         Eigen::GeneralizedSelfAdjointEigenSolver<Eigen::MatrixXd> solver(Kactive, Mactive);
+
+        const auto& ev = solver.eigenvalues();
+        double tol = 1e-8 * ev.maxCoeff();
+        std::vector<double> w;
+        for (int i = 0; i < ev.size() && w.size() < 2; ++i)
+            if (ev(i) > tol) w.push_back(std::sqrt(ev(i)));
+        double omega1 = w.size() > 0 ? w[0] : 1.0;
+        double omega2 = w.size() > 1 ? w[1] : 2.0 * omega1;
 
         std::cout << "Natural Frequencies (3D):" << std::endl;
         for (int i = 0; i < std::min(numModes, totalDOFs); ++i) {
@@ -460,20 +470,15 @@ double calculateHollowTubeArea(double outerDiameter, double innerDiameter) {
         //base_orientation = { 0,0,0 }; // already in constructor
 
         // Rayleigh damping using two lowest modes (if available)
-        //Eigen::GeneralizedSelfAdjointEigenSolver<Eigen::MatrixXd> solver;
-        //solver.compute(Kactive, Mactive);
-        double omega1 = 0.0, omega2 = 0.0;
-        //if (solver.eigenvalues().size() >= 2) {
-        //    omega1 = std::sqrt(std::max(0.0, solver.eigenvalues()(0)));
-        //    omega2 = std::sqrt(std::max(0.0, solver.eigenvalues()(1)));
-        //}
-        //else if (solver.eigenvalues().size() == 1) {
-        //    omega1 = std::sqrt(std::max(0.0, solver.eigenvalues()(0)));
-        //    omega2 = 2.0 * omega1;
-        //}
-        //else {
-            omega1 = 1.0; omega2 = 2.0;
-        //}
+        Eigen::GeneralizedSelfAdjointEigenSolver<Eigen::MatrixXd> solver;
+        solver.compute(Kactive, Mactive);
+        const auto& ev = solver.eigenvalues();
+        double tol = 1e-8 * ev.maxCoeff();
+        std::vector<double> w;
+        for (int i = 0; i < ev.size() && w.size() < 2; ++i)
+            if (ev(i) > tol) w.push_back(std::sqrt(ev(i)));
+        double omega1 = w.size() > 0 ? w[0] : 1.0;
+        double omega2 = w.size() > 1 ? w[1] : 2.0 * omega1;
         double alpha = dampingRatio * 2.0 * omega1 * omega2 / (omega1 + omega2);
         double beta = dampingRatio * 2.0 / (omega1 + omega2);
         Cactive = alpha * Mactive + beta * Kactive;
@@ -486,8 +491,8 @@ double calculateHollowTubeArea(double outerDiameter, double innerDiameter) {
         beta_nb = 0.25;
         //Note: positions x already computed in constructor
         v = Eigen::VectorXd::Zero(totalDOFs); // velocity
-        for (int i = 0; i < numElements; i++)
-            v(i * 6+2) = -2;
+        //for (int i = 0; i < numElements; i++)
+        //    v(i * 6+2) = -2; //??
         //acc = Mactive.colPivHouseholderQr().solve(Factive - Kactive * u - Cactive * v);
         acc = Eigen::VectorXd::Zero(totalDOFs);
         
@@ -646,6 +651,17 @@ Eigen::Matrix3d rotationMatrixFromAnglesXYZ(const Eigen::Vector3d& angles) {
     return Rz * Ry * Rx;
 }
 
+// Matrix E mapping XYZ Euler angle rates (R = Rz*Ry*Rx) to world-frame angular velocity: omega = E * angleRates
+Eigen::Matrix3d eulerRateToOmegaMatrix(const Eigen::Vector3d& angles) {
+    double sy = sin(angles(1)), cy = cos(angles(1));
+    double sz = sin(angles(2)), cz = cos(angles(2));
+    Eigen::Matrix3d E;
+    E << cz * cy, -sz, 0,
+         sz * cy,  cz, 0,   
+         -sy,      0,  1;
+    return E;
+}
+
 //Keep the beam model always in its own coordinate system.
 // The external forces coming in have to be translated to beam space.
 // As the beam is free floating, after each iteration there will be a certain amount of 
@@ -759,22 +775,33 @@ void CantileverBeam3D::stepForward(double timeStep, Eigen::VectorXd& forceVector
 
         // Transform rotations back to normal beam frame (base along x axis)
         {
+            Eigen::Vector3d ang_old = u.segment<3>(idx + 3);
+            Eigen::Matrix3d E_old = eulerRateToOmegaMatrix(ang_old);
+
             // Exact removal of the base rotation: R_rel = R_base^T * R_node, then back to XYZ Euler angles
-            Eigen::Matrix3d R_rel = R_beam_update_t * rotationMatrixFromAnglesXYZ(u.segment<3>(idx + 3));
+            Eigen::Matrix3d R_rel = R_beam_update_t * rotationMatrixFromAnglesXYZ(ang_old);
             double sy = std::max(-1.0, std::min(1.0, -R_rel(2, 0)));
             u(idx + 3) = atan2(R_rel(2, 1), R_rel(2, 2));
             u(idx + 4) = asin(sy);
             u(idx + 5) = atan2(R_rel(1, 0), R_rel(0, 0));
+
+            // Angular rates: Euler rates -> omega, rotate into the new frame, omega -> Euler rates at the new angles.
+            // Fall back to a plain rotation near the Euler singularity (pitch ~ +-90 deg).
+            Eigen::Matrix3d E_new = eulerRateToOmegaMatrix(u.segment<3>(idx + 3));
+            if (std::abs(E_new.determinant()) > 1e-6) {
+                Eigen::Matrix3d E_new_inv = E_new.inverse();
+                v.segment<3>(idx + 3) = E_new_inv * (R_beam_update_t * (E_old * v.segment<3>(idx + 3)));
+                acc.segment<3>(idx + 3) = E_new_inv * (R_beam_update_t * (E_old * acc.segment<3>(idx + 3)));
+            }
+            else {
+                v.segment<3>(idx + 3) = R_beam_update_t * v.segment<3>(idx + 3);
+                acc.segment<3>(idx + 3) = R_beam_update_t * acc.segment<3>(idx + 3);
+            }
         }
 
-        // Rotate velocities
+        // Rotate translational velocities and accelerations
         v.segment<3>(idx) = R_beam_update_t * v.segment<3>(idx);
-        //v.segment<3>(idx + 3) = R_beam_update_t * v.segment<3>(idx + 3);
-        //v.segment<3>(idx + 3) -= base_delta_angles;
-
         acc.segment<3>(idx) = R_beam_update_t * acc.segment<3>(idx);
-        //acc.segment<3>(idx + 3) = R_beam_update_t * acc.segment<3>(idx + 3);
-        //acc.segment<3>(idx + 3) -= base_delta_angles;
     }
 
 
@@ -848,12 +875,16 @@ void CantileverBeam3D::updateWorldModel()
     }
 }
 
-
+#if 1
     void CantileverBeam3D::simulateTimeDomain(openGLframe& graphics, double duration, double _timeStep, double _dampingRatio)
     {
         setupTimeDomainSimulation(_timeStep, _dampingRatio);
-        Eigen::Vector3d pointLoad = { 100,0,0 }; //100 lbs force
+
+        Eigen::Vector3d pointLoad = { 1000,0,0 }; //Newtons?
         Eigen::VectorXd forceVector = Eigen::VectorXd::Zero(totalDOFs);
+		Eigen::Vector3d basepos = base_displacement;
+		Eigen::Vector3d baseorient = base_orientation;
+
         int numSteps = static_cast<int>(duration / _timeStep);
         for (int step = 0; step <= numSteps; ++step) {
             double time = step * timeStep;
@@ -870,12 +901,13 @@ void CantileverBeam3D::updateWorldModel()
 
             //amp = 0;
 
-            if (time > 40) amp = 0;
+            if (time > 25) amp = 0;
             
             int pushedNode = numElements;
             int tip = 6 * pushedNode;
-            forceVector.segment<3>(tip) += amp * pointLoad;
-
+            forceVector.segment<3>(tip) = amp * pointLoad;
+            jam_position(basepos);
+            jam_orientation(baseorient);
 
             // Springs are now implicit (in stiffness matrix)
             // Only add: (1) equilibrium position forces, (2) velocity damping
@@ -894,8 +926,9 @@ void CantileverBeam3D::updateWorldModel()
             showOnScreen(graphics, _timeStep);
         }
     }
+#endif
 
-
+#if 0
     // Time integration (Newmark) simplified for 3D DOFs; uses lumped/approx mass so it's stable-ish.
     void CantileverBeam3D::simulateTimeDomain2(openGLframe& graphics, double duration, double timeStep, double dampingRatio) {
         Eigen::MatrixXd Kactive = globalStiffnessMatrix.bottomRightCorner(totalDOFs, totalDOFs);
@@ -907,18 +940,13 @@ void CantileverBeam3D::updateWorldModel()
         // Rayleigh damping using two lowest modes (if available)
         Eigen::GeneralizedSelfAdjointEigenSolver<Eigen::MatrixXd> solver;
         solver.compute(Kactive, Mactive);
-        double omega1 = 0.0, omega2 = 0.0;
-        if (solver.eigenvalues().size() >= 2) {
-            omega1 = std::sqrt(std::max(0.0, solver.eigenvalues()(0)));
-            omega2 = std::sqrt(std::max(0.0, solver.eigenvalues()(1)));
-        }
-        else if (solver.eigenvalues().size() == 1) {
-            omega1 = std::sqrt(std::max(0.0, solver.eigenvalues()(0)));
-            omega2 = 2.0 * omega1;
-        }
-        else {
-            omega1 = 1.0; omega2 = 2.0;
-        }
+        const auto& ev = solver.eigenvalues();
+        double tol = 1e-8 * ev.maxCoeff();
+        std::vector<double> w;
+        for (int i = 0; i < ev.size() && w.size() < 2; ++i)
+            if (ev(i) > tol) w.push_back(std::sqrt(ev(i)));
+        double omega1 = w.size() > 0 ? w[0] : 1.0;
+        double omega2 = w.size() > 1 ? w[1] : 2.0 * omega1;
         double alpha = dampingRatio * 2.0 * omega1 * omega2 / (omega1 + omega2);
         double beta = dampingRatio * 2.0 / (omega1 + omega2);
         Eigen::MatrixXd Cactive = alpha * Mactive + beta * Kactive;
@@ -971,10 +999,11 @@ void CantileverBeam3D::updateWorldModel()
             //std::cout << u[1] << std::endl;
         }
     }
+#endif
+
 
 CantileverBeam3D make_beam()
 {
-
     // Hollow aluminum tube parameters
     double length = 45.0 * 12.0 / 39.37;          // Length (ft -> m)
     double outerDiameter = 8.0 / 39.37;           // 8" -> m
@@ -1016,12 +1045,13 @@ CantileverBeam3D make_beam()
     return beam;
 }
 
+#if 1
 #ifndef BEAM2_SUBMODULE
 int main()
 {
     openGLframe graphics;
-    gxscale *= 0.8;
-    gyscale *= 0.8;
+    gxscale *= 2;
+    gyscale *= 2;
     goffset = -0.25;
     graphics.setupGL();
 
@@ -1073,9 +1103,9 @@ int beam2_init(openGLframe &graphics)
 
     // Static analysis
     //Eigen::VectorXd forceVector = beam.applyEndpointLoad(endPointLoad);
-    Eigen::VectorXd forceVector = Eigen::VectorXd::Zero(beam.DOF());
-    Eigen::Vector3d pointLoad = { 1000,0,0 };
-    forceVector.segment<3>(beam.DOF() - 6) = pointLoad;
+    //Eigen::VectorXd forceVector = Eigen::VectorXd::Zero(beam.DOF());
+    //Eigen::Vector3d pointLoad = { 1000,0,0 };
+    //forceVector.segment<3>(beam.DOF() - 6) = pointLoad;
     //beam.solveStaticDisplacement(forceVector);
     //beam.showOnScreen(graphics);
 
@@ -1087,10 +1117,11 @@ int beam2_init(openGLframe &graphics)
     std::cout << std::endl;
 
     // Time domain simulation
-    beam.simulateTimeDomain(graphics, 300.0, 1/30.0);
+    beam.simulateTimeDomain(graphics, 300.0, 1/30.0, 0.2);
 
     graphics.waitForCompletion();
     graphics.closeGL();
 
     return 0;
 }
+#endif
