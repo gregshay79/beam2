@@ -277,12 +277,6 @@ double calculateHollowTubeArea(double outerDiameter, double innerDiameter) {
     void CantileverBeam3D::jam_position(Eigen::Vector3d new_position)
     {
         base_displacement = new_position;
-        //Eigen::Vector3d base = x.segment<3>(0);
-        //for (int n = 0; n < numElements+1; ++n) {
-        //    x.segment<3>(6*n) -= base;
-        //    x.segment<3>(6*n) += new_position;
-        //    //x(6 * n + 4) = M_PI / 32;
-        //}
     }
 
     // Relocate the position vector x to be at the new position.
@@ -743,6 +737,7 @@ void CantileverBeam3D::stepForward(double timeStep, Eigen::VectorXd& forceVector
     Factive = f_rot;
 
     // Newmark integration in beam-aligned frame (where stiffness matrix is correct)
+    // Newmark integration of u(idx+3..5) integrates Euler angles directly, so the state v(idx+3..5) has to stay as Euler rates to be consistent with u.
     Eigen::VectorXd uPred = u + timeStep * v + timeStep * timeStep * (0.5 - beta_nb) * acc;
     Eigen::VectorXd vPred = v + timeStep * (1.0 - gamma) * acc;
 
@@ -756,8 +751,6 @@ void CantileverBeam3D::stepForward(double timeStep, Eigen::VectorXd& forceVector
     // Compute positions in beam frame from displacements
     //Eigen::VectorXd x_new = ref_pos + u;
 
- 
-
     //Translate incrementally evolved beam model back to nominal beam orientation.
     Eigen::Vector3d base_pos = u.segment<3>(0);
     Eigen::Vector3d base_delta_angles = u.segment<3>(3);
@@ -769,8 +762,7 @@ void CantileverBeam3D::stepForward(double timeStep, Eigen::VectorXd& forceVector
 
     for (int i = 0; i < numElements + 1; ++i) {
         int idx = 6 * i;
-        // move positions back
-        //u.segment<3>(idx) = R_beam_update_t * (u.segment<3>(idx) - base_pos);
+		// move positions back to nominal beam frame (base along x axis)
         u.segment<3>(idx) = R_beam_update_t * (ref_pos.segment<3>(idx) + u.segment<3>(idx) - base_pos) - ref_pos.segment<3>(idx);
 
         // Transform rotations back to normal beam frame (base along x axis)
@@ -779,6 +771,9 @@ void CantileverBeam3D::stepForward(double timeStep, Eigen::VectorXd& forceVector
             Eigen::Matrix3d E_old = eulerRateToOmegaMatrix(ang_old);
 
             // Exact removal of the base rotation: R_rel = R_base^T * R_node, then back to XYZ Euler angles
+            // Rotating a vector between frames (Rᵀ·ω) is only valid for a true vector such as ω. Euler rates aren't a vector, 
+            //   because they don't transform by a rotation matrix.
+            // Convert: rates → ω, rotate into the new frame, ω → rates at the new angles.
             Eigen::Matrix3d R_rel = R_beam_update_t * rotationMatrixFromAnglesXYZ(ang_old);
             double sy = std::max(-1.0, std::min(1.0, -R_rel(2, 0)));
             u(idx + 3) = atan2(R_rel(2, 1), R_rel(2, 2));

@@ -118,10 +118,10 @@ private:
     Eigen::VectorXd acc;
     Eigen::LLT<Eigen::MatrixXd> lltOfLHS;
     double timeStep;
-    Eigen::Vector3d base_displacement;
+    Eigen::Vector3d base_displacement;//Displacement of base from model to world coordinates.
     Eigen::Vector3d base_orientation; //XYZ Euler angles (derived, for display)
     Eigen::Matrix3d base_R = Eigen::Matrix3d::Identity(); //authoritative base rotation (no gimbal lock)
-    Eigen::VectorXd base_velocity_world;
+    Eigen::VectorXd base_velocity_world; // world coordinates
 
     // Coupling matrices: forces on active DOFs due to base motion
     //Eigen::MatrixXd K_coupling;  // K(active_rows, base_cols)
