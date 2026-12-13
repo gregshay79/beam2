@@ -300,37 +300,20 @@ double calculateHollowTubeArea(double outerDiameter, double innerDiameter) {
         std::vector<LineSegment> lineSegments;
 
         for (int n = 0; n < numElements; ++n) {
-            float x1 = (static_cast<float>(fullDisp(6 * n)));
-            float x2 = (static_cast<float>(fullDisp(6 * (n + 1))));
-            float y1, y2;
-
-            if (!viewZ) {
-                y1 = (static_cast<float>(fullDisp((6 * n) + 1)));
-                y2 = (static_cast<float>(fullDisp((6 * (n + 1)) + 1)));
-            }
-            else {
-                y1 = (static_cast<float>(fullDisp((6 * n) + 2)));
-                y2 = (static_cast<float>(fullDisp((6 * (n + 1)) + 2)));
-            }
-
-            x1 = (float)(x1 * gxscale + goffset);
-            x2 = (float)(x2 * gxscale + goffset);
-            if (!viewZ) {
-                y1 = (float)(y1 * gyscale + goffset);
-                y2 = (float)(y2 * gyscale + goffset);
-            }
-            else {
-                // top view: same mapping as the other objects (world +Z down the screen)
-                y1 = (float)zscreen(y1 * gyscale + goffset);
-                y2 = (float)zscreen(y2 * gyscale + goffset);
-            }
+            // Scaled world coordinates; the renderer maps them for the current view and supplies depth.
+            float x1 = (float)(fullDisp(6 * n) * gxscale + goffset);
+            float y1 = (float)(fullDisp(6 * n + 1) * gyscale + goffset);
+            float z1 = (float)(fullDisp(6 * n + 2) * gyscale + goffset);
+            float x2 = (float)(fullDisp(6 * (n + 1)) * gxscale + goffset);
+            float y2 = (float)(fullDisp(6 * (n + 1) + 1) * gyscale + goffset);
+            float z2 = (float)(fullDisp(6 * (n + 1) + 2) * gyscale + goffset);
 
             double drot_y = fullDisp(6 * (n + 1) + 4) - fullDisp(6 * n + 4);
             double drot_z = fullDisp(6 * (n + 1) + 5) - fullDisp(6 * n + 5);
             double bend = static_cast<float>(std::sqrt(drot_y * drot_y + drot_z * drot_z) * 1000.0);
             double stress = abs(static_cast<float>(fullDisp(6 * n)) - static_cast<float>(fullDisp(6 * (n + 1)))) * 500.0;
             RGBi color = valueToHeatmapColor((bend /* + stress*/)/3.0 );
-            lineSegments.emplace_back(x1, y1, x2, y2, color.r / 255.0f, color.g / 255.0f, color.b / 255.0f);
+            lineSegments.emplace_back(LineSegment::withDepth(x1, y1, z1, x2, y2, z2, color.r / 255.0f, color.g / 255.0f, color.b / 255.0f));
         }
         graphics.drawLines(lineSegments);
     }
